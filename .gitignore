@@ -1,0 +1,11 @@
+data/
+cache/
+results/
+checkpoints/
+*.edf
+*.npy
+*.npz
+*.pt
+*.pth
+__pycache__/
+.venv/
