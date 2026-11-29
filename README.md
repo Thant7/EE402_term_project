@@ -87,3 +87,38 @@ The script pairs images by relative filename, checks class consistency, uses ide
 **Leakage caveat:** filenames such as `aaaaaljj_s001_t000_seg3_F7.png` indicate source/session/segment/electrode. The script groups by the leading identifier (`aaaaaljj`), but it is not confirmed to be a unique *patient*. For valid patient-wise evaluation, request a mapping CSV with headers `prefix,patient_id` and pass `--patient-map patient_ids.csv`. The provided data have no official TUAB train/eval split visible in this folder structure; our grouped  train/val/test partition is a new split, not the official evaluation protocol. If patient IDs or the official train/eval manifest exist, use them before reporting final numbers.
 
 A PNG does not preserve the original sampling rate, STFT settings, filter characteristics, or even verified Hz-to-pixel mapping. Without metadata from the teammate, interpret image Grad-CAM only spatially, not as reliably mapped EEG frequency bands. The raw-EDF interpretability script `explain.py` does **not** apply to this PNG training path.
+
+## EE402 deadline workflow: full PNG experiment and report figures
+
+From the project directory, after the 2-epoch smoke test has passed:
+
+```bash
+python png_train.py --epochs 20 --batch-size 64 --workers 4 --out results/png_full
+# Pull the new analysis scripts after the training process has finished:
+git pull
+python png_summary.py --out results/png_full
+python png_compare_samples.py --out results/png_full
+python png_explain.py --out results/png_full --batch-size 64 --workers 4
+```
+
+If interpretability analysis is too slow, create Grad-CAM figures first:
+
+```bash
+python png_explain.py --out results/png_full --skip-occlusion
+```
+
+Files to share with your teammate:
+`results/png_full/comparison.csv`, `comparison.png`,
+`report_summary.md`, `paired_before_after_examples.png`,
+and each variant's `metrics.json`, `roc.png`, `confusion_matrix.png`,
+`training_curves.png`, `gradcam_normal.png`, `gradcam_abnormal.png`,
+`frequency_row_occlusion.png`. Test per-source AUROC is the primary
+comparison, with accuracy, balanced accuracy, F1, and confusion matrices
+as supporting evidence.
+
+Be explicit that frequency **image rows are not calibrated hertz** until
+the teammate provides the STFT frequency range and image cropping/scaling.
+Occlusion measures reliance on a row band of the trained CNN; it does
+not prove that band causes abnormalities. The before/after PNG processing
+steps and patient identification must be documented or the conclusions
+should remain qualified.
