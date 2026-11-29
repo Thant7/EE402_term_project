@@ -161,7 +161,10 @@ class PNGDataset(Dataset):
     def __getitem__(self, i):
         row = self.rows.iloc[i]
         arr = read_spectrogram_png(self.base / row.relative, shape=self.shape)
-        x = torch.from_numpy(((arr - self.mean) / self.std)[None])
+        # Statistics are Python/NumPy float64 values. Force float32 after
+        # normalization so CUDA inputs match the CNN's float32 weights.
+        normalized = ((arr - self.mean) / self.std).astype(np.float32, copy=False)
+        x = torch.from_numpy(normalized[None])
         return x, int(row.label), i
 
 
