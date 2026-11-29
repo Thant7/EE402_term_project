@@ -122,8 +122,34 @@ def split_images(df, seed=42, max_groups_per_class=0):
     return df
 
 
+
+TARGET_SHAPE = (45, 296)  # frequency bins (rows), time bins (columns)
+
+
+def read_spectrogram_png(path, shape=TARGET_SHAPE, dtype=np.float32):
+    """Load an EEG PNG with a consistent time-axis width.
+
+    The supplied dataset mixes 296- and 297-pixel-wide images. Keep the
+    frequency axis untouched; resample only the time axis to 296 pixels.
+    Apply exactly the same transform to both normalization and model input.
+    Fail on unexpectedly different dimensions instead of silently changing
+    the meaning of frequency bins.
+    """
+    height, width = shape
+    with Image.open(path) as image:
+        image = image.convert("L")
+        if image.height != height or abs(image.width - width) > 4:
+            raise ValueError(
+                f"Unexpected PNG size {image.size} at {path}; expected "
+                f"height={height} and width close to {width}."
+            )
+        if image.width != width:
+            image = image.resize((width, height), resample=Image.Resampling.BILINEAR)
+        return np.asarray(image, dtype=dtype) / 255.0
+
+
 class PNGDataset(Dataset):
-    def __init__(self, root, variant, df, mean, std, shape=(45, 296)):
+    def __init__(self, root, variant, df, mean, std, shape=TARGET_SHAPE):
         self.base = root / variant
         self.rows = df.reset_index(drop=True)
         self.mean, self.std = mean, std
@@ -134,25 +160,16 @@ class PNGDataset(Dataset):
 
     def __getitem__(self, i):
         row = self.rows.iloc[i]
-        with Image.open(self.base / row.relative) as im:
-            arr = np.array(im.convert("L"), dtype=np.float32) / 255.0
-        if arr.shape != self.shape:
-            raise ValueError(f"Unexpected shape {arr.shape} for {row.relative}; expected {self.shape}")
+        arr = read_spectrogram_png(self.base / row.relative, shape=self.shape)
         x = torch.from_numpy(((arr - self.mean) / self.std)[None])
         return x, int(row.label), i
 
 
 def training_normalization(root, variant, train_rows):
     s = sq = n = 0
-    shape = None
+    shape = TARGET_SHAPE
     for relative in train_rows.relative:
-        with Image.open(root / variant / relative) as im:
-            im_shape = (im.height, im.width)
-            if shape is None:
-                shape = im_shape
-            if im_shape != shape:
-                raise ValueError(f"Inconsistent PNG image sizes: {im_shape} vs {shape}")
-            x = np.array(im.convert("L"), dtype=np.float64) / 255.0
+        x = read_spectrogram_png(root / variant / relative, shape=shape, dtype=np.float64)
         s += x.sum()
         sq += np.square(x).sum()
         n += x.size
