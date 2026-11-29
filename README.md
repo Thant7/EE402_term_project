@@ -56,3 +56,34 @@ Each cache contains manifest.csv, config.json, axes.npz (freqs and times), and a
 - frequency_bandwidth_occlusion.csv and frequency_bandwidth_map.png (optional)
 
 The bandwidth map measures sensitivity to masked frequency intervals, not the same quantity as SIFT patch-scale classification accuracy. Grad-CAM and occlusion are model-dependence evidence, not proof of causal biomarkers. Share aggregate metrics and approved, non-identifying plots only. Results must be generated locally from actual TUAB data.
+
+
+## PNG dataset supplied by teammate (current EE402 workflow)
+
+The shared ZIP contains grayscale `296 x 45` spectrogram PNGs in two matched versions:
+
+```text
+data/eeg_spectrogram_dataset/
+  before_preprocessing/{normal,abnormal}/*.png
+  after_preprocessing/{normal,abnormal}/*.png
+```
+
+**Use `png_train.py` for these images, NOT `prepare.py`** (`prepare.py` requires raw EDF signals).
+
+From the repository root:
+
+```bash
+git pull
+pip install -r requirements.txt
+python png_train.py --inspect-only
+# Small smoke test: 2 epochs, up to 12 filename-groups per class
+python png_train.py --max-groups-per-class 12 --epochs 2 --batch-size 16 --workers 0 --out results/png_smoke
+# Full before-vs-after training, reusing the same grouped split:
+python png_train.py --epochs 20 --batch-size 64 --out results/png_cnn
+```
+
+The script pairs images by relative filename, checks class consistency, uses identical train/validation/test partitions for both versions, trains a separate CNN, and saves performance/figures to `results/png_cnn/{before_preprocessing,after_preprocessing}/`.
+
+**Leakage caveat:** filenames such as `aaaaaljj_s001_t000_seg3_F7.png` indicate source/session/segment/electrode. The script groups by the leading identifier (`aaaaaljj`), but it is not confirmed to be a unique *patient*. For valid patient-wise evaluation, request a mapping CSV with headers `prefix,patient_id` and pass `--patient-map patient_ids.csv`. The provided data have no official TUAB train/eval split visible in this folder structure; our grouped  train/val/test partition is a new split, not the official evaluation protocol. If patient IDs or the official train/eval manifest exist, use them before reporting final numbers.
+
+A PNG does not preserve the original sampling rate, STFT settings, filter characteristics, or even verified Hz-to-pixel mapping. Without metadata from the teammate, interpret image Grad-CAM only spatially, not as reliably mapped EEG frequency bands. The raw-EDF interpretability script `explain.py` does **not** apply to this PNG training path.
