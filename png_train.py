@@ -202,6 +202,13 @@ def predict(model, loader, device):
 
 def fit_variant(root, variant, df, out, args, device):
     out.mkdir(parents=True, exist_ok=True)
+    # Use the same initialization and stochastic training seed for the paired
+    # before/after comparison rather than inheriting RNG state from variant 1.
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
     train = df[df.partition == "train"].reset_index(drop=True)
     val = df[df.partition == "val"].reset_index(drop=True)
     test = df[df.partition == "test"].reset_index(drop=True)
